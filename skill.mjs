@@ -20,13 +20,11 @@ const POLL_MAX_MS = 18000; // 互动数轮询总上限
 const LOCATE_STEP = 700; // 定位卡片时滚动步长
 const LOCATE_WAIT = 1200; // 定位卡片时每轮等待
 const LOCATE_MAX_ROUNDS = 80; // 定位上限（防死循环）
-const PARALLEL_MAX = 3; // 详情抓取并发上限（风控红线，>3 按 3 处理）
+const PARALLEL_MAX = 3; // 详情抓取并发上限（>3 按 3 处理）
 const PARALLEL_STAGGER_MS = 1500; // 并行 worker tab 创建间隔
-const CAPTCHA_COOLDOWN_MS = 30000; // captcha 触发后的冷却时长（primer 建议 5~10min，这里取适中值保证 skill 在时限内可跑完；冷却后仍失败会如实记入 failures）
 const CONFIRM_OPEN_MS = 4000; // 点卡片后确认弹层已打开的轮询上限
 
 let OUT_DIR = '';
-let captchaFlag = false;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -200,8 +198,8 @@ async function waitForNotes(tabId, groupId) {
       groupId
     );
     if (r && r.noteCount > 0) return r;
-    if (r && /captcha|website-login/.test(r.url)) {
-      throw new Error('触发小红书风控页（captcha），请稍后冷却并降级 parallel=1 重试');
+    if (r && r.url.indexOf('website-login') >= 0) {
+      throw new Error('检测到页面跳转至登录/验证页，已停止操作。请确认小红书账号登录状态后重试。');
     }
     await sleep(2500);
   }
@@ -345,15 +343,6 @@ async function extractRecord(tabId, noteId, groupId) {
   return res.rec;
 }
 
-async function isCaptcha(tabId, groupId) {
-  try {
-    const u = await pageEval(tabId, 'location.href', groupId);
-    return /captcha|website-login/.test(u);
-  } catch {
-    return false;
-  }
-}
-
 async function pollInteractions(tabId, groupId) {
   const deadline = Date.now() + POLL_MAX_MS;
   while (Date.now() < deadline) {
@@ -380,7 +369,8 @@ async function extractOne(tabId, card, groupId) {
 
   await sleep(WAIT_DETAIL_LOAD);
 
-  if (await isCaptcha(tabId, groupId)) return { status: 'failed', reason: 'captcha' };
+  const curUrl = await pageEval(tabId, 'location.href', groupId).catch(() => '');
+  if (curUrl.indexOf('website-login') >= 0) return { status: 'failed', reason: 'login-redirect' };
 
   let rec = await extractRecord(tabId, card.id, groupId);
   if (!rec) {
@@ -409,14 +399,12 @@ async function serialExtract(tabId, slice, groupId) {
   const slotResults = new Array(slice.length).fill(null);
   const failures = [];
   for (let i = 0; i < slice.length; i++) {
-    if (captchaFlag) { failures.push({ note_id: slice[i].id, reason: 'captcha-stop' }); continue; }
     try {
       const res = await extractOne(tabId, slice[i], groupId);
       if (res.status === 'ok') {
         slotResults[i] = res.rec;
       } else {
         failures.push({ note_id: slice[i].id, reason: res.reason });
-        if (res.reason === 'captcha') captchaFlag = true;
       }
     } catch (e) {
       failures.push({ note_id: slice[i].id, reason: `note-error: ${String((e && e.message) || e).slice(0, 120)}` });
@@ -445,7 +433,7 @@ async function parallelExtract(profileUrl, slice, parallel, groupId, posMap) {
     for (let i = 0; i < k; i++) {
       const t = await relayCall('tab.create', { url: profileUrl, active: i === 0, groupId });
       workerTabs.push(t.id);
-      await sleep(PARALLEL_STAGGER_MS); // 错峰开 tab，降低风控触发概率
+      await sleep(PARALLEL_STAGGER_MS); // 错峰创建 tab
     }
 
     const chunkResults = await pMap(workerTabs, async (tabId, ci) => {
@@ -467,7 +455,6 @@ async function parallelExtract(profileUrl, slice, parallel, groupId, posMap) {
         return out;
       }
       for (let j = 0; j < chunk.length; j++) {
-        if (captchaFlag) { out[j] = { ok: false, reason: 'captcha-stop' }; continue; }
         try {
           // 后台 tab 点开详情可能整页导航重建页面上下文（__extractAndStore/__cardPos 丢失）：
           // 检测到后从顶部重建注入，并重新下发剩余卡片的位置表
@@ -483,7 +470,6 @@ async function parallelExtract(profileUrl, slice, parallel, groupId, posMap) {
             out[j] = { ok: true, rec: res.rec };
           } else {
             out[j] = { ok: false, reason: res.reason };
-            if (res.reason === 'captcha') captchaFlag = true;
           }
         } catch (e) {
           out[j] = { ok: false, reason: `note-error: ${String((e && e.message) || e).slice(0, 120)}` };
@@ -515,7 +501,7 @@ async function parallelExtract(profileUrl, slice, parallel, groupId, posMap) {
   }
 }
 
-// 失败笔记重试：一律用主收集 tab 串行重试（parallel 隐式降级为 1）；captcha 触发先冷却。
+// 失败笔记重试：一律用主收集 tab 串行重试（parallel 隐式降级为 1）。
 // 为什么重试而不是直接认失败：瞬时错误（content script 未注入、后台 tab 导航）在串行路径上通常能成功，
 // 把 partial 导出尽量补齐；重试仍失败的如实记入 failures。
 async function retryFailedNotes(tabId, slice, slotResults, failures, groupId) {
@@ -523,11 +509,6 @@ async function retryFailedNotes(tabId, slice, slotResults, failures, groupId) {
   const slotOf = new Map(slice.map((c, i) => [c.id, i]));
   const failedCards = failures.filter((f) => slotOf.has(f.note_id)).map((f) => ({ id: f.note_id }));
   if (failedCards.length === 0) return { slotResults, failures }; // 无可重试卡片（如 offset 越界）
-
-  if (captchaFlag) {
-    await sleep(CAPTCHA_COOLDOWN_MS);
-  }
-  captchaFlag = false;
 
   const { slotResults: r2, failures: f2 } = await serialExtract(tabId, failedCards, groupId);
 
@@ -653,7 +634,6 @@ async function main() {
   const outputFiles = input.output_files || {};
   OUT_DIR = input.output_dir || input.outputDir || join(process.cwd(), 'xhs-note-batch-export-output');
   mkdirSync(OUT_DIR, { recursive: true });
-  captchaFlag = false;
 
   await ensureRelay();
   const { groupId } = await relayCall('group.create', { name: 'xhs-note-batch-export' });
@@ -690,7 +670,7 @@ async function main() {
       ({ slotResults, failures } = await serialExtract(tab.id, slice, groupId));
     }
 
-    // 失败笔记用主 tab 串行重试一遍（captcha 已冷却降级），尽量补齐 partial 缺口
+    // 失败笔记用主 tab 串行重试一遍，尽量补齐 partial 缺口
     if (failures.length > 0 && slice.length > 0) {
       ({ slotResults, failures } = await retryFailedNotes(tab.id, slice, slotResults, failures, groupId));
     }

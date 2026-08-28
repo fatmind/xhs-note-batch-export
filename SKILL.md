@@ -1,6 +1,6 @@
 ---
 name: xhs-note-batch-export
-description: 批量导出指定小红书博主主页「笔记」tab 的全部笔记为本地 Markdown（每篇含标题/原文链接/正文/图片与视频 URL/互动数赞藏评），支持 count/offset/parallel。当用户要求"把某博主的小红书笔记全导出来""导出对标账号/竞品博主内容""小红书主页笔记抓取/备份/喂 AI 分析"时使用。
+description: 批量导出指定小红书博主主页「笔记」tab 的全部公开笔记为本地 Markdown（每篇含标题/原文链接/正文/图片与视频 URL/互动数赞藏评），支持 count/offset/parallel。当用户要求"把某博主的小红书笔记全导出来""导出博主公开笔记用于个人学习/归档""小红书主页笔记备份/喂 AI 分析"时使用。
 ---
 
 # xhs-note-batch-export
@@ -23,7 +23,7 @@ stdout 只输出一行 JSON：`{ status, summary, output_dir }`，status 为 `su
 - `profileUrl`（string，必填）：博主小红书个人主页 URL，如 `https://www.xiaohongshu.com/user/profile/<24位hex>?xsec_token=...`
 - `count`（number，可选，默认 10）：本次导出笔记数量上限；设 -1 或 0 表示导出全部可达笔记
 - `offset`（number，可选，默认 0）：从第几篇开始导出（分批/断点续导）
-- `parallel`（number，可选，默认 1，上限 3）：详情抓取并发 tab 数，超过 3 按 3 处理（风控红线）
+- `parallel`（number，可选，默认 1，上限 3）：详情抓取并发 tab 数，超过 3 按 3 处理
 - `outputDir`（string，可选，默认 `./xhs-note-batch-export-output/`）：md 输出目录；若提供 `output_dir`（绝对路径）则以它为准
 - `output_files`（object，可选）：`{ data, result }` 自定义 data.md / res.json 文件名
 
@@ -48,5 +48,5 @@ stdout 只输出一行 JSON：`{ status, summary, output_dir }`，status 为 `su
 ## 注意事项
 - 博主主页是虚拟列表，DOM 只保留视口附近卡片，脚本通过滚动持续收集，进度以 note_id 去重集合判断
 - 排序 = 博主主页笔记 tab 默认排序（最新发布在前），脚本按页面实际顺序取数，不做额外排序
-- 详情抓取并发上限 3（`parallel`）；触发验证码（URL 跳 `website-login/captcha`）时自动停止并行、冷却约 30s 后降级 `parallel=1` 串行重试失败笔记；若验证码仍在，剩余笔记如实写入 failures，建议冷却 5~10 分钟后再重跑
+- 详情抓取并发上限 3（`parallel`）；若页面跳转至登录/验证页，脚本会停止操作并提示用户手动处理，不自动重试
 - 互动数渲染慢于正文，脚本会轮询最长约 18s，仍缺则该篇标记 `(partial)`
