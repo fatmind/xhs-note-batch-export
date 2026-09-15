@@ -632,7 +632,7 @@ async function main() {
   const offset = input.offset ?? 0;
   const parallel = Math.min(PARALLEL_MAX, Math.max(1, input.parallel ?? 1));
   const outputFiles = input.output_files || {};
-  OUT_DIR = input.output_dir || input.outputDir || join(process.cwd(), 'xhs-note-batch-export-output');
+  OUT_DIR = input.output_dir || input.outputDir || '/tmp/xhs-note-batch-export-output';
   mkdirSync(OUT_DIR, { recursive: true });
 
   await ensureRelay();

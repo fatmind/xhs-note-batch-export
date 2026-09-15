@@ -1,5 +1,8 @@
 ---
 name: xhs-note-batch-export
+slug: xhs-note-batch-export
+version: 1.0.2
+displayName: 批量导出博主公开笔记 · 存为本地 Markdown 喂 AI 分析
 description: 批量导出指定小红书博主主页「笔记」tab 的全部公开笔记为本地 Markdown（每篇含标题/原文链接/正文/图片与视频 URL/互动数赞藏评），支持 count/offset/parallel。当用户要求"把某博主的小红书笔记全导出来""导出博主公开笔记用于个人学习/归档""小红书主页笔记备份/喂 AI 分析"时使用。
 ---
 
@@ -24,7 +27,7 @@ stdout 只输出一行 JSON：`{ status, summary, output_dir }`，status 为 `su
 - `count`（number，可选，默认 10）：本次导出笔记数量上限；设 -1 或 0 表示导出全部可达笔记
 - `offset`（number，可选，默认 0）：从第几篇开始导出（分批/断点续导）
 - `parallel`（number，可选，默认 1，上限 3）：详情抓取并发 tab 数，超过 3 按 3 处理
-- `outputDir`（string，可选，默认 `./xhs-note-batch-export-output/`）：md 输出目录；若提供 `output_dir`（绝对路径）则以它为准
+- `outputDir`（string，可选，默认 `/tmp/xhs-note-batch-export-output/`）：md 输出目录；若提供 `output_dir`（绝对路径）则以它为准
 - `output_files`（object，可选）：`{ data, result }` 自定义 data.md / res.json 文件名
 
 ## 输出格式
