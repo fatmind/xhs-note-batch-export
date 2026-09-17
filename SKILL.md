@@ -2,18 +2,20 @@
 name: xhs-note-batch-export
 slug: xhs-note-batch-export
 version: 1.0.2
-displayName: 批量导出博主公开笔记 · 存为本地 Markdown 喂 AI 分析
-description: 批量导出指定小红书博主主页「笔记」tab 的全部公开笔记为本地 Markdown（每篇含标题/原文链接/正文/图片与视频 URL/互动数赞藏评），支持 count/offset/parallel。当用户要求"把某博主的小红书笔记全导出来""导出博主公开笔记用于个人学习/归档""小红书主页笔记备份/喂 AI 分析"时使用。
+displayName: xhs 博主笔记导出 — 一键把对标账号笔记存为本地 Markdown
+summary: 把任意 xhs 博主的公开笔记一键批量存为本地 Markdown——标题/正文/图片视频链接/赞藏评数据全保留，对标学习、长期备份、喂 AI 分析都用得上，支持 count/offset/parallel。当用户要求"把某博主的 xhs 笔记全导出来""导出博主公开笔记用于个人学习/归档""xhs 主页笔记备份/喂 AI 分析"时使用。
+description: 把任意 xhs 博主的公开笔记一键批量存为本地 Markdown——标题/正文/图片视频链接/赞藏评数据全保留，对标学习、长期备份、喂 AI 分析都用得上，支持 count/offset/parallel。当用户要求"把某博主的 xhs 笔记全导出来""导出博主公开笔记用于个人学习/归档""xhs 主页笔记备份/喂 AI 分析"时使用。
+license: MIT
 ---
 
 # xhs-note-batch-export
 
 ## 功能描述
-把任意指定小红书博主的公开笔记批量导出为本地 Markdown 文件。每篇笔记一个 md，包含：标题、原文链接（带 xsec_token）、正文文字、图片/视频 URL（仅存 URL，不下载本地）、互动数（赞/藏/评）。用于对标分析、内容研究、长期备份、喂 AI 等场景。
+把任意指定xhs博主的公开笔记批量导出为本地 Markdown 文件。每篇笔记一个 md，包含：标题、原文链接（带 xsec_token）、正文文字、图片/视频 URL（仅存 URL，不下载本地）、互动数（赞/藏/评）。用于对标分析、内容研究、长期备份、喂 AI 等场景。
 
 ## 前置条件
 - wc3-chrome 扩展已安装，relay 服务已启动（Extension Relay HTTP API，端口 3459）
-- 浏览器已登录小红书（未登录可能只能看到部分笔记或触发登录页）
+- 浏览器已登录xhs（未登录可能只能看到部分笔记或触发登录页）
 - 本 skill 为纯浏览器自动化，不含 LLM 子会话，无需 pipeline 子会话服务
 
 ## 使用方式
@@ -23,7 +25,7 @@ node skill.mjs <input.json>
 stdout 只输出一行 JSON：`{ status, summary, output_dir }`，status 为 `success` / `partial` / `failed`。
 
 ## 入参（input.json）
-- `profileUrl`（string，必填）：博主小红书个人主页 URL，如 `https://www.xiaohongshu.com/user/profile/<24位hex>?xsec_token=...`
+- `profileUrl`（string，必填）：博主xhs个人主页 URL，如 `https://www.xiaohongshu.com/user/profile/<24位hex>?xsec_token=...`
 - `count`（number，可选，默认 10）：本次导出笔记数量上限；设 -1 或 0 表示导出全部可达笔记
 - `offset`（number，可选，默认 0）：从第几篇开始导出（分批/断点续导）
 - `parallel`（number，可选，默认 1，上限 3）：详情抓取并发 tab 数，超过 3 按 3 处理
